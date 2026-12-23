@@ -124,6 +124,10 @@ function ModelProviderSettings({
 	const manage = writeOff ? undefined : held.can.manage;
 	const config = useWatch(held.can.configure?.config);
 	const configure = readOnly ? undefined : held.can.configure;
+	// The shared Settings type retains only the two kinds' common methods.
+	const endpointAccess = compatible
+		? (held.can.signIn as ThingSettingsProps<typeof CompatibleKind, typeof SETTINGS_READ>["held"]["can"]["signIn"])
+		: undefined;
 	const signIn = signInOf(held, writeOff, config, kept);
 	// Its own action: a refresh out never makes Sign in again busy, nor the other way round.
 	const refreshing = useAction(manage);
@@ -138,6 +142,17 @@ function ModelProviderSettings({
 				) : (
 					<ConfiguredModelsRow
 						change={configure}
+						endpoint={
+							compatible &&
+							configure &&
+							config &&
+							endpointAccess &&
+							["openai-completions", "openai-responses", "anthropic-messages"].includes(
+								config.connection.api ?? "",
+							)
+								? { config, configure, access: endpointAccess }
+								: undefined
+						}
 						route={route}
 						inspect={held.can.configure}
 						models={models.rows}

@@ -222,7 +222,10 @@ async function opened(ticks: string[], kept: KeptFrom | null = null, owner = fal
 				NO_TIERS,
 				KEYS,
 				standIn(Anthropic, ({ self, answer }) => members(watched(self), answer, "Anthropic")),
-				standIn(CompatibleKind, ({ self, answer }) => members(watched(self), answer, "Compatible endpoint")),
+				standIn(CompatibleKind, ({ self, answer }) => ({
+					...members(watched(self), answer, "Compatible endpoint"),
+					probeEndpoint: (args, ctx) => answer("probeEndpoint", args, ctx),
+				})),
 			],
 			// Every setter answers the configuration as it is.
 			answers: (call: StandInCall) => {
@@ -230,6 +233,7 @@ async function opened(ticks: string[], kept: KeptFrom | null = null, owner = fal
 					throw new PluginError("pi.providers.config-stale", "providers: refused", {
 						message: messages.message("configStale"),
 					});
+				if (call.method === "probeEndpoint") return { status: 200, ids: ["sonnet", "new-model"] };
 				return call.method === "signInAt"
 					? null
 					: call.method === "model"
@@ -513,6 +517,25 @@ describe("the status line", () => {
 });
 
 describe("a compatible endpoint", () => {
+	it("lists on expansion, preserves configured models and tests only on request", async () => {
+		const connection = { baseUrl: "https://example.org/v1", api: "openai-completions" };
+		const saved = { id: "sonnet", name: "Sonnet" };
+		config.set({ ...VIEW, connection, models: [saved], modelOverrides: {} } as ProviderConfigView & JsonValue);
+		models.set([summary("sonnet", "Sonnet")]);
+		const p = await opened(["read", "manage", "configure", "signIn"]);
+		p.render(<Provider thing={local} />);
+		await p.user.click(await shown("[data-providers-models-open]"));
+		await p.user.click(await p.screen.findByText("Add new-model"));
+		assert.deepEqual(callsOf("replaceConfig"), [
+			{ revision: "r1", config: { ...connection, models: [saved, { id: "new-model" }] } },
+		]);
+		await p.user.click(await shown('[data-providers-model="sonnet"]'));
+		const test = await p.screen.findByText(/Test model \(/);
+		assert.deepEqual(callsOf("probeEndpoint"), [{ revision: "r1" }]);
+		await p.user.click(test);
+		await p.screen.findByText("Model replied");
+		assert.deepEqual(callsOf("probeEndpoint").at(-1), { revision: "r1", model: "sonnet" });
+	});
 	it("follows remote changes after both parts of the connection were reverted", async () => {
 		const initial = { baseUrl: "http://localhost:11434/v1", api: "openai-completions" };
 		config.set({ ...VIEW, connection: initial } as ProviderConfigView & JsonValue);

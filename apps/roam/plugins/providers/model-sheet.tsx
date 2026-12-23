@@ -27,8 +27,15 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { RouteChoice } from "./config-sheets.tsx";
-import { COMPATIBLE_APIS, type ModelId, type ModelInfo, type ModelView, type ProviderConfigView } from "./contract.ts";
+import { type ConfigAccess, entryOfView, type RouteChoice } from "./config-sheets.tsx";
+import {
+	COMPATIBLE_APIS,
+	type ConfigRevision,
+	type ModelId,
+	type ModelInfo,
+	type ModelView,
+	type ProviderConfigView,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import { modelSearch } from "./search.ts";
@@ -68,12 +75,14 @@ export function ConfiguredModelsRow({
 	providerName,
 	inspect,
 	change,
+	endpoint,
 	route,
 }: {
 	readonly models: readonly ModelInfo[];
 	readonly providerName: string;
 	readonly inspect: ModelInspect | undefined;
 	readonly change: ModelChange | undefined;
+	readonly endpoint?: Endpoint;
 	readonly route: RouteChoice;
 }) {
 	const { t } = useMessages(messages);
@@ -144,6 +153,7 @@ export function ConfiguredModelsRow({
 						/>
 					</RowList>
 				)}
+				{endpoint && <EndpointModels key={endpoint.config.revision} endpoint={endpoint} />}
 			</li>
 			{editor === undefined ? null : (
 				<RowSheet
@@ -170,7 +180,12 @@ export function ConfiguredModelsRow({
 								</Button>
 							</div>
 							{editor.kind === "model" ? (
-								<ModelSheet change={change} inspect={inspect} model={editor.model} onRemoved={close} />
+								<>
+									<ModelSheet change={change} inspect={inspect} model={editor.model} onRemoved={close} />
+									{endpoint && (
+										<EndpointModels key={endpoint.config.revision} endpoint={endpoint} model={editor.model} />
+									)}
+								</>
 							) : change === undefined ? null : (
 								<AddModel change={change} route={route} onDone={close} />
 							)}
@@ -562,4 +577,98 @@ function parsedNumbers(
 		found[field] = value;
 	}
 	return found;
+}
+
+type Endpoint = {
+	config: ProviderConfigView;
+	configure: ConfigAccess;
+	access: Owned & {
+		probeEndpoint: (
+			args: { revision: ConfigRevision; model?: ModelId },
+			ctx: Context,
+		) => Promise<{ status: number; ids: readonly string[] }>;
+	};
+};
+
+/** Opening Models lists candidates. Only the explicit test action sends a prompt. */
+function EndpointModels({ endpoint, model }: { endpoint: Endpoint; model?: ModelId }) {
+	const { t } = useMessages(messages);
+	const { config, configure, access } = endpoint;
+	const { revision } = config;
+	const { overlap, pending, error, run: request } = useAction(access);
+	const saving = useAction(configure);
+	const [query, setQuery] = useState("");
+	const [result, setResult] = useState<{ status: number; ids: readonly string[] }>();
+
+	useEffect(() => {
+		setResult(undefined);
+		if (model !== undefined) return;
+		let current = true;
+		queueMicrotask(() => {
+			if (!current) return;
+			void overlap((ctx) => access.probeEndpoint({ revision }, ctx)).then((done) => {
+				if (current && done.kind === "done") setResult(done.value);
+			});
+		});
+		return () => {
+			current = false;
+		};
+	}, [access, model, revision, overlap]);
+	const run = async () => {
+		setResult(undefined);
+		const done = await request((ctx) =>
+			access.probeEndpoint(model === undefined ? { revision } : { revision, model }, ctx),
+		);
+		if (done.kind === "done") setResult(done.value);
+	};
+	const existing = new Set(config.models.map((row) => row.id));
+	const ids = result?.ids.filter((id) => !existing.has(id)) ?? [];
+	const add = (id: string) =>
+		saving.run((ctx) =>
+			configure.replaceConfig(
+				{ revision, config: { ...entryOfView(config), models: [...config.models, { id }] } },
+				ctx,
+			),
+		);
+	return (
+		<Stack align="stretch" gap="small">
+			<RowList>
+				<ActionRow
+					disabled={pending || saving.pending}
+					label={t(model === undefined ? "fetchEndpoint" : "testEndpoint")}
+					onChoose={() => void run()}
+				/>
+			</RowList>
+			<ErrorLine text={error ?? saving.error} />
+			{pending && <RowNote>{t("loading")}</RowNote>}
+			{result && result.status !== 200 && (
+				<ErrorLine text={result.status ? t("probeHttp", result.status) : t("probeFailed")} />
+			)}
+			{result?.status === 200 && (model !== undefined || !ids.length) && (
+				<RowNote>{t(model === undefined ? "noNewModels" : "probeOk")}</RowNote>
+			)}
+			{ids.length > 0 && (
+				<>
+					<Search
+						aria-label={t("search")}
+						placeholder={t("search")}
+						value={query}
+						onChange={(event) => setQuery(event.currentTarget.value)}
+					/>
+					<RowList>
+						{ids
+							.filter((id) => id.toLowerCase().includes(query.toLowerCase()))
+							.map((id) => (
+								<ActionRow
+									key={id}
+									label={t("addEndpoint", id)}
+									disabled={saving.pending}
+									onChoose={() => void add(id)}
+								/>
+							))}
+					</RowList>
+				</>
+			)}
+		</Stack>
+	);
 }
