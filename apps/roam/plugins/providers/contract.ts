@@ -456,15 +456,25 @@ let allBuiltInKinds: readonly BuiltInModelProvider[] | undefined;
  * (no catalog), its key a typed one in Secrets or an owner's key value (a local server takes any key). Configurable as
  * the built-in kinds are (`CONFIG_STATE`); who sees its address: Configure only. A person makes one with its
  * connection (`api`, `baseUrl`, an http(s) address checked on the server) and a finished sign-in of its own flow (one
- * method, a typed key); one kept from models.json passes neither.
+ * method, a typed key); one kept from models.json passes neither. Sign in also lets a person list candidates
+ * and send a probe to a saved model at the configuration revision they saw.
  */
 export const CompatibleKind = providersPlugin.thing("compatible", {
 	implements: ModelProvider,
-	version: 2,
+	version: 3,
 	make: { atLeast: editor, for: "people" },
 	state: { source: LoginSourceInfo, problem: RequestProblem, ...CONFIG_STATE },
-	methods: CONFIG_METHODS,
-	ticks: CONFIG_TICKS,
+	methods: {
+		...CONFIG_METHODS,
+		probeEndpoint: method(
+			obj({ revision: ConfigRevision, model: opt(ModelId) }),
+			obj({ status: num(), ids: arr(str()) }),
+		),
+	},
+	ticks: {
+		...CONFIG_TICKS,
+		signIn: { ...CONFIG_TICKS.signIn, gives: ["signInAt", "probeEndpoint"] },
+	},
 	input: obj({
 		connection: opt(obj({ api: CompatibleApi, baseUrl: str({ min: 1, max: 2000 }) })),
 		attempt: opt(AttemptId),

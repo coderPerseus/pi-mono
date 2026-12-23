@@ -462,7 +462,7 @@ function JsonForm({
 }
 
 /** Configuration `config` as pi's provider entry, without the key and the provider's headers. */
-function entryOfView(config: ProviderConfigView): Record<string, unknown> {
+export function entryOfView(config: ProviderConfigView): Record<string, unknown> {
 	return {
 		...config.connection,
 		...(config.models.length > 0 ? { models: config.models } : {}),

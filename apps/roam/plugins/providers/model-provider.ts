@@ -28,6 +28,7 @@ import {
 import { type AttemptId, type FlowName, flowOf } from "@earendil-works/pi-roam/v1/auth";
 import { OwnerAccess, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { schemaProblem } from "./check-config.ts";
+import { probeEndpoint } from "./compatible-probe.ts";
 import { parseConfigValue, variablesOf } from "./config-value.ts";
 import type { ModelProviderType } from "./contract.server.ts";
 import {
@@ -235,10 +236,37 @@ export function serveCompatibleKind(host: FacetHost<PiRoamPrincipal>): void {
 		// Device policy may restrict making compatible endpoints (`make`, by the kind's entry or the interface's).
 		policy: { restrict: {} },
 		implement: ({ thing: provider, caller, self }) => {
-			const { store, members } = providerMembers(provider, caller, COMPATIBLE, flow, self);
+			const { store, setup, account, members } = providerMembers(provider, caller, COMPATIBLE, flow, self);
 			return {
 				...members,
 				modelsRefreshedAt: constant(NO_CATALOG),
+				probeEndpoint: async ({ model, revision }, ctx) => {
+					const config = configView(provider, setup.value);
+					const { baseUrl, api } = config.connection;
+					const failed = { status: 0, ids: [] };
+					if (!baseUrl || !api || revision !== config.revision) return failed;
+					if (model === undefined) {
+						const { auth, destination } = await store.catalogAuth({ provider }, ctx);
+						if (destination !== baseUrl || setupRevision(setup.value) !== revision) return failed;
+						return probeEndpoint(baseUrl, api, auth.auth, { kind: "list" }, ctx.abortSignal);
+					}
+					// Only test a saved model, with the same bound authorization as a session request.
+					const bound = await account.bound({ model }, ctx);
+					if (!bound || bound.setup !== revision) return failed;
+					const definition = bound.definition;
+					if (
+						!definition ||
+						typeof definition !== "object" ||
+						!("api" in definition) ||
+						typeof definition.api !== "string" ||
+						!("baseUrl" in definition) ||
+						typeof definition.baseUrl !== "string"
+					)
+						return failed;
+					const { auth } = await members.authorize({ model, revision: bound.revision }, ctx);
+					if (setupRevision(setup.value) !== revision) return failed;
+					return probeEndpoint(definition.baseUrl, definition.api, auth, { kind: "test", model }, ctx.abortSignal);
+				},
 				refreshModels: async () => {
 					throw invalid("args", `providers: ${provider} has no catalog to refresh`, {
 						message: messages.message("noModelsRefresh"),

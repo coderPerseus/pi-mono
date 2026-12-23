@@ -4,7 +4,7 @@
 // people giving `signInAgain`, `refreshModels` and `setPromptCache`), its own plain `source` and `problem`, and its
 // configuration (Configure, Admin's for all, giving `config`, `model` and the setters; Sign in, Admin's for people,
 // giving `signInAt`), all at version 2, made by people with the make input `{ attempt? }`. The compatible kind has the
-// same members and ticks. The provider and sign-in ids have their
+// same ticks and adds a people-only endpoint probe. The provider and sign-in ids have their
 // own brands, so another plugin's id of the same noun (backup's device id) never passes for one of them.
 
 import assert from "node:assert/strict";
@@ -73,16 +73,16 @@ describe("the built-in kinds", () => {
 		}
 	});
 
-	it("leave the compatible kind as configurable as they are: the same members and ticks", () => {
+	it("give only the compatible kind an endpoint probe", () => {
 		const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 		assert.equal(CompatibleKind.name, "pi.providers.compatible");
 		assert.equal(CompatibleKind.info.interface?.version, 2);
-		assert.equal(CompatibleKind.contract.version, 2);
+		assert.equal(CompatibleKind.contract.version, 3);
 		const own = memberNames(CompatibleKind.contract);
 		const builtIn = memberNames(Anthropic.contract);
 		assert.deepEqual(
 			{ state: own.state.toSorted(), methods: own.methods.toSorted() },
-			{ state: builtIn.state.toSorted(), methods: builtIn.methods.toSorted() },
+			{ state: builtIn.state.toSorted(), methods: [...builtIn.methods, "probeEndpoint"].toSorted() },
 		);
 		assert.deepEqual(CompatibleKind.info.for, Anthropic.info.for);
 	});

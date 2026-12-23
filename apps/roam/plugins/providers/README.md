@@ -19,6 +19,10 @@ configuration, and how `models.json` keeps providers from a file.
   `openai-completions`, `openai-responses`, `anthropic-messages`, `google-generative-ai` or `mistral-conversations` at
   an address (a local Ollama or vLLM, a company gateway). Made by a person at Editor with its address, API and key (a
   local server takes any key); its models are its configuration's alone, added in its Settings.
+  Opening Models on an editable OpenAI Chat Completions, Responses or Anthropic Messages endpoint lists candidates
+  from its models endpoint for a person with Configure and Sign in. Add saves one ID alongside existing definitions.
+  The list is optional. Manual entry still works if the server has no list. Test model in a saved model's details
+  sends a short fixed prompt that may incur charges. It sends no session content.
 - **The model picker, the model commands and model mentions**: the picker wherever a model is chosen (a session's
   composer, the start screen, session defaults), "Change model…" and "Thinking level…" in the command menu, and `@`
   mentions of a model (`pi.providers.model`) or a thinking level (`pi.providers.thinking`) in a message.
