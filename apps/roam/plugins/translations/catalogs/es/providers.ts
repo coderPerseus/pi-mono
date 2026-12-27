@@ -194,6 +194,13 @@ export const catalog = {
 		checkNumbers:
 			"Una ventana de contexto y una salida máxima son números enteros mayores que 0; un precio, un número de 0 o más.",
 		anyKeyHint: "Un servidor local acepta cualquier clave.",
+		fetchEndpoint: "Obtener modelos",
+		testEndpoint: "Probar modelo (envía una solicitud breve que puede generar cargos)",
+		probeOk: "El modelo respondió",
+		probeFailed: "Error de solicitud o respuesta inesperada.",
+		probeHttp: (status: number) => `Error de solicitud (HTTP ${status}).`,
+		addEndpoint: (id: string) => `Añadir ${id}`,
+		noNewModels: "No se encontraron más modelos.",
 		addModel: "Añadir modelo",
 		addedHere: "Añadido aquí: no está en el catálogo del proveedor.",
 		removeModel: "Quitar modelo",

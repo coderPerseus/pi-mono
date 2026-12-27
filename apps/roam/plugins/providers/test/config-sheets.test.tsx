@@ -87,11 +87,13 @@ function Provider({ provider, workspace }: { readonly provider: ProviderId; read
 async function opened({
 	as = "admin",
 	kind = Anthropic,
+	discover = false,
 	set = SET,
 	unchecked,
 	file,
 }: {
 	readonly as?: "viewer" | "admin" | "owner";
+	readonly discover?: boolean;
 	readonly kind?: { readonly name: typeof Anthropic.name };
 	readonly set?: Configuration;
 	readonly unchecked?: object;
@@ -106,7 +108,7 @@ async function opened({
 			}
 			// Somebody else made it: a maker is its Admin whatever their role.
 			const person = await someone("Leo", "admin");
-			const provider = await signedIn(kind.name, { workspace: team, person, name: "Proxy" });
+			const provider = await signedIn(kind.name, { workspace: team, person, name: "Proxy", discover });
 			await configured(provider, set);
 			if (unchecked !== undefined) await storedUnchecked(provider, unchecked);
 			return { provider, workspace: team };
@@ -344,6 +346,33 @@ describe("a compatible endpoint", () => {
 		await press(page, "[data-providers-api-pick] [role=combobox]");
 		await press(page, `[data-open] [data-pick-option="${api}"]`);
 	};
+
+	it("discovers on expansion, preserves a saved model and tests only on click", async () => {
+		const saved = { id: "saved", name: "Saved" };
+		const { page, provider } = await opened({ kind: CompatibleKind, discover: true, set: { models: [saved] } });
+		const revision = await revisionOf(provider);
+		await press(page, "[data-providers-models-open]");
+		await page.user.click(await page.screen.findByText("Add new-model"));
+		await shown('[data-providers-model="new-model"]');
+		const next = await revisionOf(provider);
+		await press(page, '[data-providers-model="saved"]');
+		const test = await page.screen.findByText(/Test model \(/);
+		assert.deepEqual(callsOf(page, "probeEndpoint"), [{ revision }, { revision: next }]);
+		await page.user.click(test);
+		await page.screen.findByText("Model replied");
+		assert.deepEqual(callsOf(page, "probeEndpoint").at(-1), { revision: next, model: "saved" });
+	});
+
+	it("uses the model's API for testing independently of the discovery API", async () => {
+		const { page } = await opened({
+			kind: CompatibleKind,
+			set: { connection: { api: "google-generative-ai" }, models: [{ id: "chat", api: "openai-completions" }] },
+		});
+		await press(page, "[data-providers-models-open]");
+		await press(page, '[data-providers-model="chat"]');
+		await page.screen.findByText(/Test model \(/);
+		assert.deepEqual(callsOf(page, "probeEndpoint"), []);
+	});
 
 	it("follows remote changes after both parts of the connection were reverted", async () => {
 		const { page, provider } = await opened({ kind: CompatibleKind, set: {} });

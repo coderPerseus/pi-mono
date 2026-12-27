@@ -11,7 +11,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
-import { makeThing, ServerRuntime, Things, thingIdFor } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, Things, thingIdFor } from "@earendil-works/pi-roam/v1/server";
 import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
 import { caseServer } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -63,20 +63,32 @@ export async function finishedSignIn(
 /** Makes model provider `name` of `kind` in `workspace` as `person` does, signed in with an API key, or by OAuth. */
 export async function signedIn(
 	kind: KindName,
-	at: { readonly workspace: WorkspaceId; readonly person: PersonId; readonly name: string },
+	at: {
+		readonly workspace: WorkspaceId;
+		readonly person: PersonId;
+		readonly name: string;
+		readonly discover?: boolean;
+	},
 	by: "key" | "oauth" = "key",
 ): Promise<ProviderId> {
 	const { workspace, person, name } = at;
 	const attempt = await finishedSignIn(kind, person, by);
+	let connection = NOWHERE;
+	if (at.discover) {
+		const stand = await catalogs();
+		connection = { ...NOWHERE, baseUrl: `${stand.origin}/v1` };
+		stand.answer = ({ url }) => {
+			if (url.pathname === "/v1/models")
+				return { status: 200, body: { data: [{ id: "saved" }, { id: "new-model" }] } };
+			if (url.pathname === "/v1/chat/completions")
+				return { status: 200, body: { choices: [{ message: { content: "OK" } }] } };
+			return { status: 404 };
+		};
+	}
 	return caseServer().host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
-		const input = kind === CompatibleKind.name ? { attempt, connection: NOWHERE } : { attempt };
-		const { thing } = await makeThing(
-			things,
-			kindOf(kind),
-			{ workspace, name, input, by: { kind: "person", person } },
-			ctx,
-		);
+		const input = kind === CompatibleKind.name ? { attempt, connection } : { attempt };
+		const { thing } = await things.make({ kind, workspace, name, input, by: { kind: "person", person } }, ctx);
 		return thing as ProviderId;
 	}, context);
 }
@@ -135,8 +147,8 @@ export async function modelsJson(providers: object | undefined, name: string): P
 	const { config } = (await host.registry(ServerRuntime, context)).value;
 	if (!(await config.check(context)).checked) throw new Error("models.json: its keeper didn't report");
 	const pi = await (await host.get(Things, {}, context)).pi({}, context);
-	const Kind = builtInModelProviders().find((each) => each.name === `pi.providers.${name}`) ?? CompatibleKind;
-	return thingIdFor(pi, Kind, name) as ProviderId;
+	const Kind = builtInModelProviders().find((each) => each.name === `pi.providers.${name}`);
+	return (Kind ? thingIdFor(pi, Kind, name) : thingIdFor(pi, CompatibleKind, name)) as ProviderId;
 }
 
 /** Model provider `provider`'s configuration's revision now. */
