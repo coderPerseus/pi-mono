@@ -460,7 +460,7 @@ let allBuiltInKinds: readonly BuiltInModelProvider[] | undefined;
  * connection (`api`, `baseUrl`, an http(s) address checked on the server) and a finished sign-in of its own flow (one
  * method, a typed key); one kept from models.json passes neither.
  */
-export const CompatibleKind = providersPlugin.thing("compatible", {
+const CompatibleKindV2 = providersPlugin.thing("compatible", {
 	implements: ModelProvider,
 	version: 2,
 	make: { atLeast: editor, for: "people" },
@@ -473,6 +473,17 @@ export const CompatibleKind = providersPlugin.thing("compatible", {
 		attempt: opt(AttemptId),
 	}),
 });
+
+/** Version 3 adds discovery and saved-model probes to the existing people-only Sign in tick. */
+export const CompatibleKind = CompatibleKindV2.evolve((e) =>
+	e
+		.addMethod(
+			"probeEndpoint",
+			obj({ revision: ConfigRevision, model: opt(ModelId) }),
+			obj({ status: num(), ids: arr(str()) }),
+		)
+		.changeTick("signIn", { gives: ["signInAt", "probeEndpoint"] }),
+);
 
 /**
  * The model provider kind of built-in provider `providerType` (its entry of `builtInModelProviders()`, named

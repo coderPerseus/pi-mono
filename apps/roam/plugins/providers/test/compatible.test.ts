@@ -111,6 +111,53 @@ describe("making a compatible endpoint", () => {
 });
 
 describe("a compatible endpoint's first model", () => {
+	it("lists without writing and tests a bound model with the saved key", async () => {
+		const calls: string[] = [];
+		const server = createServer(async (req, res) => {
+			calls.push(`${req.method} ${req.url} ${req.headers.authorization}`);
+			if (req.method === "GET")
+				res.end(JSON.stringify({ data: [{ id: "chat" }, { id: "chat" }, null, { id: " " }] }));
+			else {
+				let body = "";
+				for await (const chunk of req) body += chunk;
+				const payload = JSON.parse(body);
+				res.end(
+					JSON.stringify(
+						payload.model === "chat" && payload.max_tokens === 32 && !("max_completion_tokens" in payload)
+							? { choices: [{ message: { content: "OK" } }] }
+							: { error: "wrong model" },
+					),
+				);
+			}
+		});
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		try {
+			const maker = await s.person("Listing");
+			const ws = await s.workspace("listing-s");
+			const attempt = await s.signIn(maker, flowOf(CompatibleKind), "api_key", "sk-local");
+			const connection = {
+				...CONNECTION,
+				baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/`,
+			};
+			const thing = await make(maker, ws, { connection, attempt });
+			await holding(maker, ws, thing, async (ref) => {
+				const revision = ref.config!.value.revision;
+				const model = "chat" as ModelId;
+				assert.deepEqual(await ref.probeEndpoint!({ revision }, context), { status: 200, ids: ["chat"] });
+				assert.equal(ref.config!.value.models.length, 0);
+				assert.equal((await ref.probeEndpoint!({ revision, model }, context)).status, 0);
+				const saved = await ref.setModel!(
+					{ model, definition: { id: model, compat: { maxTokensField: "max_tokens" } } },
+					context,
+				);
+				assert.equal((await ref.probeEndpoint!({ revision }, context)).status, 0);
+				assert.equal((await ref.probeEndpoint!({ revision: saved.revision, model }, context)).status, 200);
+			});
+			assert.deepEqual(calls, ["GET /v1/models Bearer sk-local", "POST /v1/chat/completions Bearer sk-local"]);
+		} finally {
+			server.close();
+		}
+	});
 	it("inherits the connection: offered, the key kept, and a request bound to it gets the key", async () => {
 		const { maker, ws, thing } = await made("Cid");
 		const model = "qwen" as ModelId;

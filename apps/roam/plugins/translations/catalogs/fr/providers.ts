@@ -202,6 +202,13 @@ export const catalog = {
 		checkNumbers:
 			"La fenêtre de contexte et la sortie max. sont des nombres entiers supérieurs à 0, un prix est un nombre supérieur ou égal à 0.",
 		anyKeyHint: "Un serveur local accepte n’importe quelle clé.",
+		fetchEndpoint: "Récupérer les modèles",
+		testEndpoint: "Tester le modèle (envoie une courte requête potentiellement payante)",
+		probeOk: "Le modèle a répondu",
+		probeFailed: "Échec de la requête ou réponse inattendue.",
+		probeHttp: (status: number) => `Échec de la requête (HTTP ${status}).`,
+		addEndpoint: (id: string) => `Ajouter ${id}`,
+		noNewModels: "Aucun autre modèle trouvé.",
 		addModel: "Ajouter un modèle",
 		addedHere: "Ajouté ici : absent du catalogue du fournisseur.",
 		removeModel: "Retirer le modèle",
